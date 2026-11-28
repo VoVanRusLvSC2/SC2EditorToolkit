@@ -1,5 +1,13 @@
 # SC2 Editor Toolkit
 
+This repository provides the optional native Editor backend for
+[SC2EditorMCP, the main StarCraft II map and mod authoring server](https://github.com/VoVanRusLvSC2/SC2EditorMCP).
+Use the main project to design missions with an AI client, generate worlds,
+author gameplay and integrate [mission extensions](https://github.com/VoVanRusLvSC2/SC2EditorMCP/blob/main/docs/MISSION_SDK.md).
+Use this Toolkit to run original Editor operations and verify the resulting map
+with native compilation, diagnostics, rendering and save/reopen checks. The
+Toolkit also exposes its own HTTP and MCP interfaces for standalone use.
+
 A modular automation toolkit for the **original StarCraft II Editor**, using its
 native generator, compiler and renderer through a DLL, HTTP API and MCP.
 Previously published as SC2 Native Toolkit. Original code author and project
