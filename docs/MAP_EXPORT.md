@@ -43,6 +43,16 @@ not publish an apparently successful PNG.
 The same operation is available through the existing
 `sc2_export_map_image` MCP tool. No additional MCP tools are required.
 
+Filter availability is tied to exact Editor executable profiles. The local
+`1.2.0-rc.1+map-export-filters` Toolkit supports the SHA-pinned 5.0.17.98745
+Editor in addition to the existing 5.0.16.98310 profile. The worker verifies
+the original flag model and reads the selected native options back before export.
+Region capture carries that confirmation from its parent full-map export.
+The local `1.2.0-rc.1+map-export-batch` build prioritizes compact writable regions
+when locating the original model. Larger regions still participate within the
+same global deadline and scan budget. Each successful native lookup records
+elapsed time and bytes examined in the private diagnostics.
+
 ## Explicit Terrain camera (1.1)
 
 Use `POST /terrain/capture` or the existing `sc2_capture_terrain` with:

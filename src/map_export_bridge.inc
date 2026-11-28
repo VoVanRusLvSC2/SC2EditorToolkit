@@ -89,7 +89,9 @@ static bool ConfigureMapExport(MapExportTask* task){
         &&MapCombo(w,28,L"(All)")&&MapEdit(w,29,L"90.0")&&MapEdit(w,31,L"0.0")
         &&MapEdit(w,19,std::to_wstring(b->terrain.size))&&MapRadio(w,37,39,39,L"Custom:")&&MapClick(w,40,L"Copy Game");
     if(!ok)return false;
+    const auto lookupStarted=GetTickCount64();
     if(!task->flags.Bind(Control(w,L"SysTreeView32",42))){Log(b,L"map-export flag-model adapter not verified reason=%u candidates=%u profile=%u rows=%u scanned=%llu row=%u id=%u alias=%d parameter=%lld visible=%u\n",task->flags.Reason(),task->flags.Hits(),task->flags.Profile(),task->flags.Count(),static_cast<unsigned long long>(task->flags.Scanned()),task->flags.Row(),task->flags.Id(),task->flags.Alias(),static_cast<long long>(task->flags.Parameter()),task->flags.Visible());return false;}
+    Log(b,L"map-export flag-model adapter verified scanned=%llu elapsedMs=%llu\n",static_cast<unsigned long long>(task->flags.Scanned()),static_cast<unsigned long long>(GetTickCount64()-lookupStarted));
     for(auto flag:{L"Terrain",L"Water",L"Shadows"})if(!MapTreeFlag(task,flag,true))return false;
     if(!MapTreeFlag(task,L"Units",b->terrain.includeUnits!=0)||!MapTreeFlag(task,L"Doodads",b->terrain.includeDoodads!=0))return false;
     for(auto flag:{L"Fog Effects",L"Editor Helper Models",L"Editor-Only Models",L"Bounds",L"Base Height",L"Cameras",L"Points",L"Regions"})if(!MapTreeFlag(task,flag,false))return false;

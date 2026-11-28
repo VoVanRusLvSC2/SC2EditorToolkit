@@ -78,8 +78,19 @@ inline EditorCompatibilityIdentity InspectCompatibleEditor(const std::filesystem
     bool trusted=!sha.empty()&&(profile||TrustedBlizzardEditorSignature(path));
     return {sha,profile,resource.version,trusted};
 }
+inline const EditorBuildProfile* CurrentEditorBuildProfile(){
+    static const auto profile=[]()->const EditorBuildProfile*{
+        wchar_t image[32768]{};
+        if(!GetModuleFileNameW(nullptr,image,_countof(image)))return nullptr;
+        return FindEditorBuildProfile(EditorFileSha256(image));
+    }();
+    return profile;
+}
 inline bool CurrentEditorHasVerifiedOffsets(){
-    static const bool allowed=[](){wchar_t image[32768]{};if(!GetModuleFileNameW(nullptr,image,_countof(image)))return false;
-        auto profile=FindEditorBuildProfile(EditorFileSha256(image));return profile&&profile->nativeOffsets;}();
-    return allowed;
+    auto profile=CurrentEditorBuildProfile();
+    return profile&&profile->nativeOffsets;
+}
+inline const MapExportFlagProfile* CurrentEditorMapExportProfile(){
+    auto profile=CurrentEditorBuildProfile();
+    return profile&&profile->mapExportFlags.vtable?&profile->mapExportFlags:nullptr;
 }

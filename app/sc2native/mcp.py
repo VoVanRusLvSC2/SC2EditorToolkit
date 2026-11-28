@@ -18,6 +18,10 @@ PROPERTIES={'editor_path':{'type':'string','description':'Owned startup: origina
  'query':{'type':'string','maxLength':256},'kinds':{'type':'array','minItems':1,'items':{'type':'string','enum':['unit','doodad','point','camera','other']}},
  'owner':{'type':'integer','minimum':0,'maximum':255},'offset':{'type':'integer','minimum':0,'maximum':500000},'limit':{'type':'integer','minimum':1,'maximum':500,'default':100},
  'bounds':{'type':'object','properties':{k:{'type':'number'} for k in ('left','bottom','right','top')},'required':['left','bottom','right','top'],'additionalProperties':False},
+ 'delta':{'type':'integer','minimum':-15,'maximum':15,'description':'Whole-map cliff level adjustment. The original Editor can rebuild or remove ramps.'},
+ 'base_height':{'type':'number','description':'Base Height in the original dialog. Omit to keep the value initially shown by the Editor.'},
+ 'retain_existing_heights':{'type':'boolean','default':False},
+ 'random_height':{'type':'object','description':'Include to enable original Add Random Height. Both controls default to 50.','properties':{key:{'type':'integer','minimum':0,'maximum':100,'default':50} for key in ('strength','variability')},'additionalProperties':False},
  'baseline_template':{'type':'string','description':'Optional healthy startup archive for diagnosing a failing map in a fresh worker'},
  'include_diffs':{'type':'boolean','default':False,'description':'Include bounded textual component diffs in the downloadable comparison report'},
  'start_ms':{'type':'number','minimum':0,'maximum':600000},'end_ms':{'type':'number','minimum':0,'maximum':600000},
@@ -69,6 +73,9 @@ TOOLS=[
  ('sc2_capture_map_region','EXPERIMENTAL: capture a map XY rectangle from the original hidden full-map overhead export. Required bounds={left,bottom,right,top}; optional map, size (resolution of the FULL map), include_units/include_doodads and output. Crops original pixels without upscaling or input injection. Native render and north/up coordinate calibration remain pending live test; coordinateMappingValidated is false. Returns PNG download and bounded preview.','capture_map_region',['bounds']),
  ('sc2_validate_document','Load a private map/mod copy and its original Data module in an owned hidden Editor. Return per-operation native before/after log snapshots, new errors/warnings, explicitly observed IDs and unclassified messages. Old messages are preserved as baseline. Unreadable/ambiguous logs remain unknown; this is not exhaustive runtime validation. Optional baseline_template provides a healthy startup archive.','validate_document',[]),
  ('sc2_save_reopen','Load a private saved map/mod, serialize it using original File/Save As, close it, reopen the saved archive from disk and compare every enumerated MPQ component by locale/name/bytes/SHA-256. Return per-phase new native diagnostics and a downloadable comparison report; include_diffs requests bounded text diffs. Optional output exports only the verified native saved archive, never the supplied source.','save_reopen_document',[]),
+ ('sc2_adjust_cliff_level','Apply the original whole-map Adjust Cliff Level command to a private saved .SC2Map. Returns a separate saved and reopened archive, with changed components and ramp counts when readable.','adjust_cliff_level',['map','delta']),
+ ('sc2_modify_height_field','Apply the original Terrain Modify Height Field command to a private copy of a saved map. Supports Base Height, Retain Existing Heights and optional Add Random Height. Saves, reopens and compares components of the resulting archive.','modify_height_field',['map']),
+ ('sc2_bake_static_shadows','Run the original Terrain Data command Generate Static Shadows on an owned private map. Save and reopen the baked archive with native component verification. Optional output writes the verified archive to a separate path. Preserves the supplied source.','bake_static_shadows',['map']),
 ]
 
 def restore_pipes():
@@ -104,7 +111,7 @@ def main():
                 elif method=='ping':result={}
                 elif not initialized:raise ValueError('Initialize the MCP session first')
                 elif method=='tools/list':
-                    result={'tools':[{'name':name,'description':description,'inputSchema':schema(target,PROPERTIES),'outputSchema':OUTPUT_SCHEMA,'annotations':{'readOnlyHint':target in (None,'doctor','query_audit','find_object_uses','compare_audits','search_objects','list_map_cameras','jobs.status','jobs.wait'),'destructiveHint':target in ('export_galaxy','capture_frame','capture_terrain','export_map_image','capture_map_region','export_video','save_reopen_document','jobs.submit','jobs.cancel'),'openWorldHint':False}} for name,description,target,required in TOOLS]}
+                    result={'tools':[{'name':name,'description':description,'inputSchema':schema(target,PROPERTIES),'outputSchema':OUTPUT_SCHEMA,'annotations':{'readOnlyHint':target in (None,'doctor','query_audit','find_object_uses','compare_audits','search_objects','list_map_cameras','jobs.status','jobs.wait'),'destructiveHint':target in ('export_galaxy','capture_frame','capture_terrain','export_map_image','capture_map_region','export_video','save_reopen_document','bake_static_shadows','modify_height_field','adjust_cliff_level','jobs.submit','jobs.cancel'),'openWorldHint':False}} for name,description,target,required in TOOLS]}
                 elif method=='tools/call':
                     name=params.get('name');tool=next((t for t in TOOLS if t[0]==name),None)
                     if not tool:raise ValueError('Unknown tool')

@@ -7,9 +7,12 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <atomic>
 #include <cwctype>
 #include <cstdarg>
 #include <filesystem>
+#include <fstream>
+#include <locale>
 #include <shlobj.h>
 #include <sstream>
 #include <cmath>
@@ -294,6 +297,7 @@ static void DiagnosticsSnapshot(Block* b){
 #include "cutscene_bridge.inc"
 #include "map_export_bridge.inc"
 #include "terrain_camera.inc"
+#include "terrain_field_dialog.inc"
 #include "terrain_bridge.inc"
 #include "data_clipboard.inc"
 #include "document_io.inc"
@@ -302,12 +306,16 @@ static void Process(Block* b) {
     b->dllPid=GetCurrentProcessId();b->dllTid=GetCurrentThreadId();b->foregroundBefore=reinterpret_cast<uint64_t>(GetForegroundWindow());
     HWND target=reinterpret_cast<HWND>(b->target);DWORD pid=0;DWORD tid=GetWindowThreadProcessId(target,&pid);
     if(pid!=b->pid||tid!=b->tid||pid!=GetCurrentProcessId()||tid!=GetCurrentThreadId()){Fail(b,10,L"PID/thread/HWND identity mismatch");return;}
-    if((b->operation==TerrainExport||b->operation==DataAudit)&&!CurrentEditorHasVerifiedOffsets()){
+    if((b->operation==TerrainExport&&!CurrentEditorMapExportProfile())||
+        (b->operation==DataAudit&&!CurrentEditorHasVerifiedOffsets())){
         Fail(b,160,L"Native offset adapter unavailable for this Editor fingerprint; portable startup and GUI operations remain available");return;
     }
     auto title=Text(target);
     bool sceneOperation=b->operation==SaveDocument||b->operation==TerrainExport||b->operation==TerrainView||b->operation==SceneInspect||b->operation==SceneLoad||(b->operation==SceneSeek||b->operation==SceneAdvance||b->operation==SceneAudio)||b->operation==OpenCutscene;
-    bool readableDirty=PrivateDesktop()&&(sceneOperation||b->operation==Inspect||b->operation==Diagnostics);
+    // Older maps can become dirty as the editor initializes their terrain.
+    // Reading the current camera in the same private document is still valid.
+    bool readableDirty=PrivateDesktop()&&(sceneOperation||b->operation==Inspect||
+        b->operation==Diagnostics||b->operation==TerrainCameraRead);
     if(!DocumentWindow(title,b->expectedDocument,nullptr,readableDirty)){Fail(b,11,L"Expected saved test document is not active");return;}
     wcsncpy_s(b->loadedTitle,title.c_str(),_TRUNCATE);
     for(HWND w:Roots()){
@@ -331,6 +339,10 @@ static void Process(Block* b) {
     if(b->operation==ReopenDocument){if(!IsWindowEnabled(target)){Fail(b,12,L"A modal dialog blocks native reopen");return;}ReopenNativeDocument(b,target);return;}
     if(b->operation==LoadDataModule){if(!IsWindowEnabled(target)){Fail(b,12,L"A modal dialog blocks native Data loading");return;}LoadNativeDataModule(b,target);return;}
     if(b->operation==DataRead||b->operation==DataLinks||b->operation==DataResources||b->operation==DataInspect||b->operation==DataAsset||b->operation==DataAudit||b->operation==DataAuditFiles){DataOperation(b,target);return;}
+    if(b->operation==TerrainBakeStaticShadows||b->operation==TerrainModifyHeightField||b->operation==TerrainAdjustCliffLevel){
+        if(!IsWindowEnabled(target)){Fail(b,12,L"A modal dialog blocks the document");return;}
+        TerrainOperation(b,target);return;
+    }
     if(b->operation==TerrainView||b->operation==TerrainExport||(b->operation==TerrainCamera||b->operation==TerrainCameraLayer||b->operation==TerrainCameraSelect||b->operation==TerrainCameraRead)){if(!IsWindowEnabled(target)){Fail(b,12,L"A modal dialog blocks the document");return;}TerrainOperation(b,target);return;}
     if(b->operation==SceneInspect||b->operation==SceneLoad||(b->operation==SceneSeek||b->operation==SceneAdvance||b->operation==SceneAudio)){SceneOperation(b);return;}
     if(b->operation==OpenCutscene){
@@ -406,7 +418,7 @@ static void Process(Block* b) {
     b->foregroundAfter=reinterpret_cast<uint64_t>(GetForegroundWindow());
 }
 static void GuardedProcess(Block* b) {
-    bool capture=(b->operation>=DataRead&&b->operation<=DataAuditFiles)||b->operation==LoadDocument||b->operation==SaveDocument||b->operation==ReopenDocument||b->operation==LoadDataModule||b->operation==Diagnostics||b->operation==Compile||b->operation==Generate;
+    bool capture=(b->operation>=DataRead&&b->operation<=DataAuditFiles)||b->operation==LoadDocument||b->operation==SaveDocument||b->operation==ReopenDocument||b->operation==LoadDataModule||b->operation==Diagnostics||b->operation==Compile||b->operation==Generate||b->operation==TerrainBakeStaticShadows||b->operation==TerrainModifyHeightField||b->operation==TerrainAdjustCliffLevel;
     if(capture)BeginDiagnosticCapture(b);
     __try{Process(b);}__except(EXCEPTION_EXECUTE_HANDLER){b->exceptionCode=GetExceptionCode();Fail(b,99,L"SEH exception during native bridge request; no automatic retry");}
     if(capture)EndDiagnosticCapture(b);

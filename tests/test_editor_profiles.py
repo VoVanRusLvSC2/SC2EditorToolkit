@@ -25,6 +25,8 @@ class EditorProfiles(unittest.TestCase):
         self.assertEqual(result['version'],'5.0.17.98745')
         self.assertTrue(result['originalBinaryVerified'])
         self.assertTrue(result['capabilities']['hiddenStartup'])
+        self.assertTrue(result['capabilities']['terrainObjectFilters'])
+        self.assertFalse(result['nativeOffsetsVerified'])
         self.assertFalse(result['capabilities']['dataAudit'])
         with self.assertRaises(install.EditorCapabilityUnavailable) as caught:install.require_editor_capability(result,'dataAudit')
         self.assertEqual(error_info(caught.exception)['code'],'NATIVE_ADAPTER_UNAVAILABLE')
@@ -42,6 +44,7 @@ class EditorProfiles(unittest.TestCase):
             with patch.dict('os.environ',{'SC2_NATIVE_BIN':work}),patch.object(install,'inspect_editor',return_value=identity),patch.object(install.subprocess,'run',return_value=subprocess.CompletedProcess([],0,json.dumps(native).encode(),b'')):
                 result=install.validate_editor(identity['path'])
         self.assertFalse(result['nativeOffsetsVerified']);self.assertEqual(result['adapter'],'portable-editor-ui')
+        self.assertFalse(result['capabilities']['terrainObjectFilters'])
 
     def test_changed_identity_unsigned_or_wrong_publisher_are_refused(self):
         identity={'path':'original/SC2Editor_x64.exe','sha256':'a'*64}

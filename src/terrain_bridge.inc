@@ -21,6 +21,24 @@ static void TerrainOperation(Block* b,HWND target){
     if(!b->viewport){Fail(b,85,L"Original Terrain render viewport not found");return;}
     SetActiveWindow(terrain);SetFocus(reinterpret_cast<HWND>(b->viewport));b->privateFocusUsed=1;
     wcsncpy_s(b->loadedTitle,Text(terrain).c_str(),_TRUNCATE);
+    if(b->operation==TerrainModifyHeightField||b->operation==TerrainAdjustCliffLevel){RunTerrainFieldDialog(b,terrain);return;}
+    if(b->operation==TerrainBakeStaticShadows){
+        const UINT bake=FindCommand(terrain,{L"Data",L"Данные"},{L"Generate Static Shadows...",L"Generate Static Shadows"});
+        if(!bake||!DocumentWindow(Text(terrain),b->expectedDocument,nullptr,false)){
+            Fail(b,161,L"An enabled original static shadow command and a clean private map are required");return;
+        }
+        b->generatorCommand=bake;
+        ++b->commandsDispatched;
+        SendMessageW(terrain,WM_COMMAND,bake,0);
+        const auto title=Text(terrain);
+        if(!IsWindowEnabled(terrain)||!DocumentWindow(title,b->expectedDocument,nullptr,true)||
+            DocumentWindow(title,b->expectedDocument,nullptr,false)){
+            Fail(b,162,L"Original static shadow command returned without a confirmed dirty private map");return;
+        }
+        wcsncpy_s(b->loadedTitle,title.c_str(),_TRUNCATE);
+        Log(b,L"original Terrain static shadow command returned, id=%u; private map is dirty\n",bake);
+        return;
+    }
     if(b->operation==TerrainExport){ExportWholeMap(b,terrain);return;}
     if((b->operation==TerrainCamera||b->operation==TerrainCameraLayer||b->operation==TerrainCameraSelect||b->operation==TerrainCameraRead)){TerrainCameraOperation(b,terrain);return;}
     RedrawWindow(terrain,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);

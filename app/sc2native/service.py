@@ -16,6 +16,9 @@ ROUTES={'/doctor':'doctor','/data/audit/query':'query_audit','/data/audit/uses':
  '/cutscene/export':'export_video','/cutscene/export/cancel':'cancel_video','/render/capture':'capture_frame','/terrain/capture':'capture_terrain','/terrain/export':'export_map_image',
  '/objects/search':'search_objects','/terrain/region':'capture_map_region','/terrain/cameras':'list_map_cameras',
  '/editor/validate':'validate_document','/editor/save-reopen':'save_reopen_document','/editor/check':'check_document',
+ '/terrain/bake-static-shadows':'bake_static_shadows',
+ '/terrain/modify-height-field':'modify_height_field',
+ '/terrain/adjust-cliff-level':'adjust_cliff_level',
  '/data/audit':'audit_data','/data/read':'read_data','/data/links':'data_links','/data/resources':'check_resources'}
 
 def main():

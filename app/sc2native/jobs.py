@@ -8,7 +8,7 @@ from collections import deque
 from pathlib import Path
 
 OPERATIONS = ('start','open_document','execute','compile_current','export_galaxy','diagnostics',
-              'validate_document','save_reopen_document','cutscene_open','cutscene_seek','capture_frame',
+              'validate_document','save_reopen_document','bake_static_shadows','modify_height_field','adjust_cliff_level','cutscene_open','cutscene_seek','capture_frame',
               'capture_terrain','export_map_image','capture_map_region','list_map_cameras','search_objects',
               'export_video','check_document','read_data','data_links','check_resources','audit_data',
               'query_audit','find_object_uses','compare_audits','doctor')

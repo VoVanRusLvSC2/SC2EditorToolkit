@@ -339,6 +339,24 @@ class Worker:
         try:return validate_document(self,request,roundtrip=True)
         finally:self.lock.release()
 
+    def bake_static_shadows(self,request):
+        from .document_validation import validate_document
+        if not self.lock.acquire(blocking=False):raise RuntimeError('Worker busy')
+        try:return validate_document(self,request,roundtrip=True,terrain_edit='bakeStaticShadows')
+        finally:self.lock.release()
+
+    def modify_height_field(self,request):
+        from .document_validation import validate_document
+        if not self.lock.acquire(blocking=False):raise RuntimeError('Worker busy')
+        try:return validate_document(self,request,roundtrip=True,terrain_edit='modifyHeightField')
+        finally:self.lock.release()
+
+    def adjust_cliff_level(self,request):
+        from .document_validation import validate_document
+        if not self.lock.acquire(blocking=False):raise RuntimeError('Worker busy')
+        try:return validate_document(self,request,roundtrip=True,terrain_edit='adjustCliffLevel')
+        finally:self.lock.release()
+
     def cutscene_open(self,request,_locked=False):
         if not _locked and not self.lock.acquire(blocking=False):raise RuntimeError('Worker busy')
         try:
@@ -567,7 +585,9 @@ class Worker:
             metadata=terrain_metadata(components['t3Terrain.xml']);validate_region(bounds,metadata)
             # Export a private immutable map snapshot. Do not publish the full
             # frame before the region itself passes all validation checks.
-            full=self.export_map_image({**options,'map':str(snapshot)},_locked=True,_publish=False)
+            full=self.export_map_image({**options,'map':str(snapshot),
+                'render_backend':request.get('render_backend'),'editor_path':request.get('editor_path')},
+                _locked=True,_publish=False)
             if full['status']=='FAILED':return full
             png=directory/'Region.png';preview=directory/'Preview.png'
             crop=crop_region(full['capturePath'],png,preview,bounds,metadata)
@@ -577,7 +597,9 @@ class Worker:
                 'coordinateMappingValidated':False,'region':crop,'terrain':metadata,'options':options,
                 'map':str(source),'mapSha256':digest,'sourceUnchanged':files.sha(source)==digest,
                 'native':full['native'],'nativeImageSha256':full['nativeImageSha256'],
-                'sourceFullMapPngSha256':files.sha(full['capturePath'])}
+                'sourceFullMapPngSha256':files.sha(full['capturePath']),
+                'objectFiltersVerified':full.get('objectFiltersVerified') is True,
+                'filterVerification':full.get('filterVerification')}
             if not crop['image']['imageHasDetail']:result.update(status='FAILED',regionCropVerified=False,error='Selected region is black or uniform')
             if not result['sourceUnchanged']:result.update(status='FAILED',regionCropVerified=False,error='Source map changed during region capture')
             self._background_result(result)

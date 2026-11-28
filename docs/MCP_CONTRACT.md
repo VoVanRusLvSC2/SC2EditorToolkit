@@ -67,6 +67,56 @@ MCP currently supports protocol negotiation for 2024-11-05, 2025-03-26 and
 new optional fields/tools may be added. Breaking changes require a major version.
 Native protocol 16 requires the complete matching package and a restarted worker.
 
+## Static shadows
+
+The `1.2.0-rc.1+map-export-batch` source build exposes
+`sc2_bake_static_shadows`, queued `bake_static_shadows`, and
+`POST /terrain/bake-static-shadows`. Provide a saved `.SC2Map` in `map`.
+The worker copies it, runs the original Terrain Data menu command, saves the
+result, closes it, and reopens it from disk. A separate `output` is optional.
+Inspect `nativeShadowCommandVerified`, `staticShadows.vertexColorChanged`,
+diagnostics, and `savedArchive`. The `t3VertCol` digest can stay the same if
+the existing bake already agrees with the result. Native saving of the dirty
+map can also rewrite non-shadow components. Check the component comparison
+before adopting the baked copy. Lighting regions are outside this command.
+
+The local build also allows current-camera readback when initializing Terrain
+marks the exact owned private document dirty. The same window, process and map
+identity are checked. This fixes viewport capture on the Lab02 reference and
+leaves the archive untouched.
+
+## Modify Height Field
+
+The `1.2.0-rc.1+map-export-batch` source build exposes `sc2_modify_height_field`,
+queued `modify_height_field`, and `POST /terrain/modify-height-field`. Supply a
+saved `.SC2Map` in `map`. Optional `base_height` supplies the original dialog's
+base number. Omit it to use the initial displayed value.
+`retain_existing_heights` defaults to false. Include `random_height` to enable
+native randomization. Its integer `strength` and `variability` each range from
+0 through 100 and default to 50. The original dialog has no seed control.
+
+The worker uses the original controls and confirms the original undo-history
+warning only on its disposable map. It saves to a separate archive, closes,
+reopens, and compares every enumerated archive component. Check
+`nativeHeightFieldCommandVerified`, `heightField`, diagnostics, and
+`savedArchive`. A native no-op can leave both height members unchanged. The
+report records changes to height, cliff, water, and Objects members. These
+archive checks do not measure placement anchoring or runtime behavior.
+
+## Adjust Cliff Level
+
+The `1.2.0-rc.1+map-export-batch` source build exposes `sc2_adjust_cliff_level`,
+queued `adjust_cliff_level`, and `POST /terrain/adjust-cliff-level`. Supply a
+saved `.SC2Map` in `map` and an integer `delta` from -15 through +15.
+
+This executes the original whole-map dialog on a private copy and publishes
+the result after native save and disk reopen. Compare `cliffAdjustment` and
+`componentComparison` before adopting the resulting archive. Native adjustment
+can remove ramps, including ramps that touch level 0. It can also alter water,
+height, cell flags, and terrain metadata. The report includes before/after ramp
+counts when both descriptors can be read. Path traversal requires a separate
+in-game check.
+
 ## Audit workflow
 
 1. Submit `audit_data` with `map` and wait for completion.

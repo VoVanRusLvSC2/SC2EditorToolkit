@@ -58,19 +58,27 @@ class MapRegions(unittest.TestCase):
                 image = Image.new('RGB', (640, 480))
                 if failure != 'black':image.putdata([(i % 256, (i // 4) % 256, (i // 8) % 256) for i in range(640 * 480)])
                 full = work / 'full.png';image.save(full)
+                filters = {'requested': {'units': True, 'doodads': False},
+                           'actual': {'units': True, 'doodads': False}}
                 def export(request, **kwargs):
                     self.assertTrue(kwargs['_locked']);self.assertFalse(kwargs['_publish'])
+                    self.assertEqual(request['render_backend'], 'vulkan')
+                    self.assertEqual(request['editor_path'], 'chosen-editor.exe')
                     if failure == 'source_changed':source.write_bytes(b'changed')
                     return {'status': 'FAILED' if failure == 'native' else 'MAP_IMAGE_EXPORTED',
-                            'capturePath': str(full), 'native': {}, 'nativeImageSha256': 'test'}
+                            'capturePath': str(full), 'native': {}, 'nativeImageSha256': 'test',
+                            **({'objectFiltersVerified': True, 'filterVerification': filters} if failure == 'none' else {})}
                 worker.export_map_image = export
                 target = work / 'chosen.png'
                 with patch('sc2native.map_objects.read_components', return_value={'t3Terrain.xml': TERRAIN}):
-                    result = worker.capture_map_region({'bounds': {'left': 8, 'bottom': 12, 'right': 24, 'top': 36}, 'output': str(target)})
+                    result = worker.capture_map_region({'bounds': {'left': 8, 'bottom': 12, 'right': 24, 'top': 36},
+                                                        'output': str(target), 'render_backend': 'vulkan', 'editor_path': 'chosen-editor.exe'})
                 self.assertEqual(target.exists(), failure == 'none')
                 self.assertEqual(result['status'], 'MAP_REGION_CAPTURED' if failure == 'none' else 'FAILED')
                 if failure == 'none':
                     self.assertEqual(result['region']['sourcePixelBounds'], [80, 120, 240, 360])
                     self.assertEqual(Path(result['artifact']['path']), target)
                     self.assertFalse(result['coordinateMappingValidated'])
+                    self.assertTrue(result['objectFiltersVerified'])
+                    self.assertEqual(result['filterVerification'], filters)
                 self.assertFalse(worker.lock.locked())

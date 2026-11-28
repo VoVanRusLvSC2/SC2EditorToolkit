@@ -5,14 +5,16 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#include "editor_compatibility.h"
 
-// Build-specific adapter for the SHA-pinned 5.0.17.98310 Editor. Its flag tree
+// Build-specific adapter for SHA-pinned Editors. The flag tree
 // has a separate model: TVM_SETITEM only paints a checkbox and does not change
 // the flags read by CMapImageGenerator. Use the original model setter/getter.
 // Resolve only the live model bound to this request's owned GUI-thread HWND;
 // never retain model pointers after the export dialog has closed.
 class MapExportFlags {
     uintptr_t base_=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)),model_=0;
+    const MapExportFlagProfile* profile_=nullptr;
     HWND tree_=nullptr;
     uint32_t reason_=0,hits_=0,best_=0,count_=0;uint64_t scanned_=0;
     uint32_t row_=0,id_=0,visible_=0;int32_t alias_=0;LPARAM parameter_=-1;
@@ -22,11 +24,11 @@ class MapExportFlags {
     template<class T> static bool Field(uintptr_t address,T& value){return Read(address,&value,sizeof(value));}
     bool Model(uintptr_t address){
         uintptr_t table=0,wrapper=0,window=0,callback=0,context=0,rows=0;uint32_t count=0;
-        if(!Field(address,table)||table!=base_+0x35be1b0||!Field(address+0x20,wrapper))return false;
+        if(!Field(address,table)||table!=base_+profile_->vtable||!Field(address+0x20,wrapper))return false;
         best_=(std::max)(best_,1u);
         if(!Field(wrapper+0x98,window)||window!=reinterpret_cast<uintptr_t>(tree_))return false;
         best_=(std::max)(best_,2u);
-        if(!Field(wrapper+0xd8,callback)||callback!=base_+0x8b5130)return false;
+        if(!Field(wrapper+0xd8,callback)||callback!=base_+profile_->callback)return false;
         best_=(std::max)(best_,3u);
         if(!Field(wrapper+0xe0,context)||context!=address)return false;
         best_=(std::max)(best_,4u);
@@ -55,10 +57,10 @@ class MapExportFlags {
         }
         return visible>=13;
     }
-    static bool Call(uintptr_t base,uintptr_t model,uint32_t id,bool set,bool wanted,bool* actual){
+    static bool Call(uintptr_t setter,uintptr_t getter,uintptr_t model,uint32_t id,bool set,bool wanted,bool* actual){
         __try{
-            if(set)reinterpret_cast<void(*)(void*,uint32_t,bool)>(base+0x8b4c40)(reinterpret_cast<void*>(model),id,wanted);
-            *actual=reinterpret_cast<bool(*)(void*,uint32_t)>(base+0x8b3f10)(reinterpret_cast<void*>(model),id);return true;
+            if(set)reinterpret_cast<void(*)(void*,uint32_t,bool)>(setter)(reinterpret_cast<void*>(model),id,wanted);
+            *actual=reinterpret_cast<bool(*)(void*,uint32_t)>(getter)(reinterpret_cast<void*>(model),id);return true;
         }__except(EXCEPTION_EXECUTE_HANDLER){return false;}
     }
 public:
@@ -70,38 +72,61 @@ public:
         DWORD pid=0;auto tid=GetWindowThreadProcessId(tree,&pid);
         reason_=1;if(pid!=GetCurrentProcessId()||tid!=GetCurrentThreadId())return false;
         tree_=tree;model_=0;
+        profile_=CurrentEditorMapExportProfile();
+        if(!profile_)return false;
         // ASLR-relative RVAs are permitted only when both original function
         // signatures match. No guessed call or fallback checkbox-only export.
         constexpr unsigned char setter[]={0x40,0x53,0x45,0x33,0xc9,0x44,0x8b,0xda,0x8b,0x51,0x70,0x48,0x8b,0xd9};
         constexpr unsigned char getter[]={0x48,0x89,0x5c,0x24,0x08,0x44,0x8b,0x49,0x70,0x33,0xdb,0x4c,0x8b,0xd9};
         unsigned char a[sizeof(setter)]{},b[sizeof(getter)]{};
-        reason_=2;if(!Read(base_+0x8b4c40,a,sizeof(a))||memcmp(a,setter,sizeof(a))||
-            !Read(base_+0x8b3f10,b,sizeof(b))||memcmp(b,getter,sizeof(b)))return false;
+        reason_=2;if(!Read(base_+profile_->setter,a,sizeof(a))||memcmp(a,setter,sizeof(a))||
+            !Read(base_+profile_->getter,b,sizeof(b))||memcmp(b,getter,sizeof(b)))return false;
         // The native wrapper exposes no public HWND->model accessor. Search
         // committed writable private memory for its exact vtable, then require
         // the reciprocal HWND/callback/context and all 54 rows. Snapshots are
         // bounded, read-only and discarded; no raw snapshots are logged/saved.
-        std::vector<uintptr_t> chunk(1024*1024/sizeof(uintptr_t));
-        MEMORY_BASIC_INFORMATION region{};uintptr_t address=0;
+        constexpr SIZE_T snapshotBytes=1024*1024;
+        constexpr uint64_t scanLimit=uint64_t(2)*1024*1024*1024;
+        std::vector<uintptr_t> chunk(snapshotBytes/sizeof(uintptr_t));
         const auto deadline=GetTickCount64()+5000;
-        while(VirtualQuery(reinterpret_cast<void*>(address),&region,sizeof(region))){
-            auto next=reinterpret_cast<uintptr_t>(region.BaseAddress)+region.RegionSize;
-            reason_=3;if(next<=address)return false;address=next;
-            reason_=4;if(GetTickCount64()>deadline||scanned_>uint64_t(2)*1024*1024*1024)return false;
-            if(region.State!=MEM_COMMIT||region.Type!=MEM_PRIVATE||
-                (region.Protect&0xff)!=PAGE_READWRITE||(region.Protect&(PAGE_GUARD|PAGE_NOACCESS)))continue;
-            for(SIZE_T offset=0;offset<region.RegionSize;){
-                reason_=4;if(GetTickCount64()>deadline||scanned_>=uint64_t(2)*1024*1024*1024)return false;
-                SIZE_T size=(std::min)(region.RegionSize-offset,chunk.size()*sizeof(uintptr_t));
-                auto start=reinterpret_cast<uintptr_t>(region.BaseAddress)+offset;
-                if(Read(start,chunk.data(),size))for(SIZE_T i=0;i<size/sizeof(uintptr_t);++i){
-                    if(chunk[i]!=base_+0x35be1b0)continue;
+        auto scan=[&](uintptr_t start,SIZE_T length){
+            for(SIZE_T offset=0;offset<length;){
+                reason_=4;
+                if(GetTickCount64()>=deadline||scanned_>=scanLimit)return false;
+                SIZE_T size=(std::min)({length-offset,snapshotBytes,static_cast<SIZE_T>(scanLimit-scanned_)});
+                auto position=start+offset;
+                scanned_+=size;
+                if(Read(position,chunk.data(),size))for(SIZE_T i=0;i<size/sizeof(uintptr_t);++i){
+                    if(chunk[i]!=base_+profile_->vtable)continue;
                     ++hits_;
-                    auto candidate=start+i*sizeof(uintptr_t);
+                    auto candidate=position+i*sizeof(uintptr_t);
                     if(Model(candidate)){model_=candidate;reason_=0;return true;}
                 }
-                offset+=size;scanned_+=size;
+                offset+=size;
             }
+            return true;
+        };
+        // The dialog model was observed in compact heap regions. Visit regions
+        // that fit in one snapshot first so texture caches cannot consume the
+        // budget before those heaps. Larger regions still use the same guards
+        // and share the original deadline and byte limit.
+        struct ScanRegion {uintptr_t start;SIZE_T size;};
+        std::vector<ScanRegion> largeRegions;
+        MEMORY_BASIC_INFORMATION region{};uintptr_t address=0;
+        while(VirtualQuery(reinterpret_cast<void*>(address),&region,sizeof(region))){
+            auto start=reinterpret_cast<uintptr_t>(region.BaseAddress);
+            auto next=start+region.RegionSize;
+            reason_=3;if(next<=address)return false;address=next;
+            reason_=4;if(GetTickCount64()>=deadline||scanned_>=scanLimit)return false;
+            if(region.State!=MEM_COMMIT||region.Type!=MEM_PRIVATE||
+                (region.Protect&0xff)!=PAGE_READWRITE||(region.Protect&(PAGE_GUARD|PAGE_NOACCESS)))continue;
+            if(region.RegionSize>snapshotBytes){largeRegions.push_back({start,region.RegionSize});continue;}
+            if(!scan(start,region.RegionSize))return false;
+            if(model_)return true;
+        }
+        for(const auto& deferred:largeRegions){
+            if(!scan(deferred.start,deferred.size))return false;
+            if(model_)return true;
         }
         reason_=5;return false;
     }
@@ -116,6 +141,6 @@ public:
             if(nativeItem==reinterpret_cast<uintptr_t>(item)){++matches;selected=id;}
         }
         if(matches!=1)return false;
-        return Call(base_,model_,selected,apply,wanted,actual)&&*actual==wanted;
+        return Call(base_+profile_->setter,base_+profile_->getter,model_,selected,apply,wanted,actual)&&*actual==wanted;
     }
 };
