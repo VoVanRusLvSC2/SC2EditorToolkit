@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 
 import file_prepare as files
 import native_xml_oracle as oracle
-from .components import snapshot_components,compare_components,read_member
+from .components import DiffText,snapshot_components,compare_components,read_member
 from .diagnostics import operation_diagnostics
 from .contracts import error_info
 
@@ -115,7 +115,8 @@ def validate_document(worker,request,*,roundtrip=False,terrain_edit=None):
         result['nativeDataModuleLoaded']=True
         if roundtrip:
             result['beforeSaveSha256']=files.sha(prepared)
-            tool=files.mpq_tool();before=snapshot_components(prepared,tool,directory/'component-reads')
+            diff_text=DiffText() if request.get('include_diffs',False) else None
+            tool=files.mpq_tool();before=snapshot_components(prepared,tool,directory/'component-reads',diff_text=diff_text)
             oracle.save(directory/'components-before-save.json',before)
             if files.sha(prepared)!=result['beforeSaveSha256']:raise RuntimeError('Private archive changed while reading original components')
             if bake_shadows:
@@ -152,10 +153,10 @@ def validate_document(worker,request,*,roundtrip=False,terrain_edit=None):
             if not result['nativeSaveVerified']:raise RuntimeError('Original Editor serialization was not confirmed')
             _loaded(worker,saved)
             result['savedSha256']=files.sha(saved)
-            after=snapshot_components(saved,tool,directory/'component-reads');oracle.save(directory/'components-after-save.json',after)
+            after=snapshot_components(saved,tool,directory/'component-reads',diff_text=diff_text);oracle.save(directory/'components-after-save.json',after)
             if files.sha(saved)!=result['savedSha256']:raise RuntimeError('Native saved archive changed while reading components')
             saved_diff=compare_components(before,after,before_archive=prepared,after_archive=saved,tool=tool,
-                work=directory/'component-reads',include_diffs=request.get('include_diffs',False))
+                work=directory/'component-reads',include_diffs=request.get('include_diffs',False),diff_text=diff_text)
             comparison={'sourceSha256':source_hash,'beforeSaveSha256':result['beforeSaveSha256'],
                         'savedSha256':result['savedSha256'],'beforeToSaved':saved_diff,
                         'savedToReopened':None,'textDiffsRequested':request.get('include_diffs',False)}

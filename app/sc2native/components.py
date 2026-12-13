@@ -14,7 +14,7 @@ def list_members(archive,tool):
     if run.returncode:raise RuntimeError('Cannot enumerate archive members: '+run.stderr.decode('utf8',errors='replace')[-1000:])
     members=[];keys=set()
     for line in run.stdout.decode('utf-8-sig').splitlines():
-        found=re.fullmatch(r'\s*(\d+)\s+(\S+)\s+(.+)',line)
+        found=re.fullmatch(r'\s*(\d+)\s+(\S+) (?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}  | {21}| *)(.+)',line)
         if not found:raise ValueError('Unsupported mpqcli member listing; no complete comparison is claimed')
         size,locale,archive_name=found.groups();name=archive_name.replace('\\','/');key=locale+':'+name.casefold()
         if key in keys:raise ValueError('Ambiguous case-insensitive archive member and locale: '+name)
@@ -59,16 +59,40 @@ def read_string_table(archive,tool,component,work):
     return strings
 
 
-def snapshot_components(archive,tool,work):
+class DiffText:
+    """One comparison only. SHA-256 binds text to the exact member bytes."""
+    def __init__(self, budget=4*1024**2):
+        self.remaining=budget
+        self.entries={}
+
+    def remember(self, member, text):
+        key=(member['key'],member['sha256'])
+        if text is not None and key not in self.entries and member['bytes']<=self.remaining:
+            self.entries[key]=text
+            self.remaining-=member['bytes']
+
+
+def snapshot_components(archive,tool,work,*,diff_text=None):
     work=Path(work);work.mkdir(parents=True,exist_ok=True)
     members=list_members(archive,tool);result={}
     for member in members:
-        value,_=read_member(archive,member,tool,work);result[value['key']]=value
+        capture=diff_text is not None and member['bytes']<=diff_text.remaining
+        value,text=read_member(archive,member,tool,work,text=capture)
+        if capture:diff_text.remember(value,text)
+        result[value['key']]=value
     return {'complete':True,'scope':'all mpqcli-enumerated members, including archive metadata and locales',
             'count':len(result),'members':result}
 
 
-def compare_components(before,after,*,before_archive=None,after_archive=None,tool=None,work=None,include_diffs=False):
+def compare_components(before,after,*,before_archive=None,after_archive=None,tool=None,work=None,include_diffs=False,diff_text=None):
+    def content(archive, member):
+        key=(member['key'],member['sha256'])
+        if diff_text is not None and key in diff_text.entries:
+            return diff_text.entries[key]
+        actual,text=read_member(archive,member,tool,work,text=True)
+        if actual['sha256']!=member['sha256']:
+            raise RuntimeError('Archive changed during diff')
+        return text
     changes=[];a,b=before['members'],after['members'];diff_budget=1024*1024
     for key in sorted(a.keys()|b.keys()):
         old,new=a.get(key),b.get(key)
@@ -77,8 +101,8 @@ def compare_components(before,after,*,before_archive=None,after_archive=None,too
         row={'name':value['name'],'locale':value['locale'],'change':'added' if old is None else 'removed' if new is None else 'modified',
              'before':old,'after':new,'archiveMetadata':value['name'] in ('(listfile)','(attributes)','(signature)')}
         if include_diffs and diff_budget>0:
-            left=read_member(before_archive,old,tool,work,text=True)[1] if old else ''
-            right=read_member(after_archive,new,tool,work,text=True)[1] if new else ''
+            left=content(before_archive,old) if old else ''
+            right=content(after_archive,new) if new else ''
             if left is not None and right is not None:
                 lines=list(difflib.unified_diff(left.splitlines(),right.splitlines(),fromfile='before/'+value['name'],tofile='after/'+value['name'],lineterm=''))
                 excerpt='\n'.join(lines[:200]).encode('utf8');cap=min(65536,diff_budget)
