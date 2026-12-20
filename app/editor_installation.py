@@ -111,7 +111,7 @@ def validate_editor(path):
             'originalBinaryVerified':True,'verificationMethod':native['verificationMethod'],
             'compatibility':'verified-offset-profile' if offsets else 'portable-ui',
             'nativeOffsetsVerified':offsets,'liveUiProbeRequired':not offsets,
-            'capabilities':{'hiddenStartup':True,'portableGui':True,'dataAudit':offsets,
+            'capabilities':{'hiddenStartup':True,'portableGui':True,'dataAudit':bool(profile and profile.get('dataAudit')),
                             'terrainObjectFilters':bool(profile and profile.get('mapExportFlags'))}}
 
 

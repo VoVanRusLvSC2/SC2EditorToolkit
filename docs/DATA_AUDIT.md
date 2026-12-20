@@ -135,8 +135,8 @@ semantics. Existing native load diagnostics and separate visual/game tests remai
 useful. Unknown or unreadable native diagnostics are never reported as zero
 errors.
 
-The reflection adapter is pinned to the verified original x64 Editor build
-5.0.17.98310 and checks native lookup signatures and metadata bounds. Installation
+The reflection adapter is selected independently for exact x64 Editor fingerprints
+5.0.17.98310 and 5.0.17.98745 in `profiles/editor_builds.json`. It checks native lookup signatures and metadata bounds. Installation
 paths are discovered/configurable. Portable startup can accept other signed
 builds, but the DLL rejects unverified reflection fingerprints before native
 offset calls; the code does not guess offsets for another version.
@@ -161,3 +161,19 @@ path must occur exactly once across the complete set of native responses before
 audit publication. Cancellation/deadlines remain active between batches.
 The original private Archive Browser tree is temporarily redraw-suppressed during
 traversal and restored on every exit; no system animation preference is changed.
+
+### 98745 private-map acceptance
+
+The exact 5.0.17.98745 profile was exercised on an isolated copy with 109
+catalogs, 47,960 effective entries, 6,516,585 serialized leaf values and
+25,835 unique resource paths. No getter or serialization errors were reported.
+The source remained unchanged. The SQLite and both JSONL artifacts matched
+their reported SHA-256 digests.
+
+The job succeeded with `NATIVE_DATA_AUDIT_COMPLETED_WITH_COVERAGE_GAPS`.
+In this fixture 3,031 references were unknown (including template tokens),
+1,314 resource occurrences were unclassified and 1,049,259 values had no
+verified visitor. Missing targets are diagnostics and may include optional
+references. Do not equate complete traversal with complete link resolution
+or a passing map validation. This profile does not enable unrelated native
+operations on 98745.

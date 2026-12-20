@@ -11,6 +11,17 @@
         "callback": "8b5130",
         "setter": "8b4c40",
         "getter": "8b3f10"
+      },
+      "dataAudit": {
+        "manager": "65108a8",
+        "lookupA": "21c9e40",
+        "lookupB": "21c77e0",
+        "releaseText": "2062f0",
+        "unsupported": "21c9200",
+        "ability": "c4b160",
+        "resource": "c4b180",
+        "behaviors": "c4b1a0",
+        "codeEnd": "3700000"
       }
     },
     {
@@ -23,6 +34,17 @@
         "callback": "8b2e40",
         "setter": "8b2950",
         "getter": "8b1c20"
+      },
+      "dataAudit": {
+        "manager": "651a878",
+        "lookupA": "21d3240",
+        "lookupB": "21d0be0",
+        "releaseText": "204070",
+        "unsupported": "21d2600",
+        "ability": "c4b670",
+        "resource": "c4b690",
+        "behaviors": "c4b6b0",
+        "codeEnd": "34e2b9d"
       }
     }
   ]

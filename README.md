@@ -150,8 +150,8 @@ Alternatively set `SC2_EDITOR_PATH`, or start through HTTP/MCP with:
 ```
 
 This is path portability plus portable startup for original Blizzard-signed x64
-Editors. The native offset adapter remains tied to **5.0.17.98310 x64**
-and verifies the running image's exact SHA-256 before internal-offset calls.
+Editors. The full offset profile remains tied to **5.0.17.98310 x64**. Data audit
+has separate profiles for **98310** and **98745** and verifies the running image's exact SHA-256 before internal-offset calls.
 Native components also check architecture and the selected file's identity.
 Other builds use portable GUI discovery and need a separately verified adapter
 for offset-based features. A complete valid installation is required; the original Editor

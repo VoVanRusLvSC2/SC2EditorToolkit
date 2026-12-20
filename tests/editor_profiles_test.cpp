@@ -9,5 +9,8 @@ int main(){
     Check(FindEditorBuildProfile(current->sha256)==current&&!current->nativeOffsets);
     Check(!FindEditorBuildProfile(std::string(64,'0')));
     Check(!CurrentEditorHasVerifiedOffsets());
+    Check(!CurrentDataAuditProfile());
+    Check(old->audit.manager && current->audit.manager && old->audit.manager!=current->audit.manager);
+    Check(old->audit.lookupA!=current->audit.lookupA && old->audit.releaseText!=current->audit.releaseText);
     std::cout<<"Editor exact fingerprints, separate portable/offset profiles and unknown-image refusal passed\n";
 }

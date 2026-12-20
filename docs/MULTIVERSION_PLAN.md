@@ -38,7 +38,7 @@ startup restriction without treating startup as approval of arbitrary native ABI
 | Executable | Startup/UI policy | Native offsets |
 | --- | --- | --- |
 | 5.0.17.98310, original pinned fingerprint | Historical native acceptance retained | Verified original adapter |
-| 5.0.17.98745, original pinned fingerprint | Portable path; live startup/save/generation/compile/viewport checks passed | Disabled pending a separately validated adapter |
+| 5.0.17.98745, original pinned fingerprint | Portable path; live startup/save/generation/compile/viewport checks passed | Per-operation Data audit and map export profiles only. Full offsets remain disabled |
 | Unlisted original Blizzard-signed x64 Editor | Accepted automatically; live UI confirmation required | Disabled |
 | Game, launcher, x86, unsigned or wrong-publisher executable | Refused before Editor launch | Disabled |
 
@@ -66,7 +66,7 @@ installed asset/dependency set is still required. A switch to another graphics
 API or incompatible GUI can require a new portable adapter. Unsupported offset
 features are not silently replaced with an approximate renderer or Data model.
 The 98310 full-audit and full-map acceptance remains its historical baseline;
-those operations were not enabled or claimed on 98745.
+98745 has separate Data traversal evidence in DATA_AUDIT.md. This does not certify full-map acceptance.
 
 ## Maintaining support
 

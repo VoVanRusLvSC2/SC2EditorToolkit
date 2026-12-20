@@ -90,6 +90,10 @@ inline bool CurrentEditorHasVerifiedOffsets(){
     auto profile=CurrentEditorBuildProfile();
     return profile&&profile->nativeOffsets;
 }
+inline const DataAuditProfile* CurrentDataAuditProfile(){
+    auto profile=CurrentEditorBuildProfile();
+    return profile&&profile->audit.manager?&profile->audit:nullptr;
+}
 inline const MapExportFlagProfile* CurrentEditorMapExportProfile(){
     auto profile=CurrentEditorBuildProfile();
     return profile&&profile->mapExportFlags.vtable?&profile->mapExportFlags:nullptr;

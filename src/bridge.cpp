@@ -307,7 +307,7 @@ static void Process(Block* b) {
     HWND target=reinterpret_cast<HWND>(b->target);DWORD pid=0;DWORD tid=GetWindowThreadProcessId(target,&pid);
     if(pid!=b->pid||tid!=b->tid||pid!=GetCurrentProcessId()||tid!=GetCurrentThreadId()){Fail(b,10,L"PID/thread/HWND identity mismatch");return;}
     if((b->operation==TerrainExport&&!CurrentEditorMapExportProfile())||
-        (b->operation==DataAudit&&!CurrentEditorHasVerifiedOffsets())){
+        (b->operation==DataAudit&&!CurrentDataAuditProfile())){
         Fail(b,160,L"Native offset adapter unavailable for this Editor fingerprint; portable startup and GUI operations remain available");return;
     }
     auto title=Text(target);

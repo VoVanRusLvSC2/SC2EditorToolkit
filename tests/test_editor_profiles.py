@@ -27,9 +27,9 @@ class EditorProfiles(unittest.TestCase):
         self.assertTrue(result['capabilities']['hiddenStartup'])
         self.assertTrue(result['capabilities']['terrainObjectFilters'])
         self.assertFalse(result['nativeOffsetsVerified'])
-        self.assertFalse(result['capabilities']['dataAudit'])
-        with self.assertRaises(install.EditorCapabilityUnavailable) as caught:install.require_editor_capability(result,'dataAudit')
-        self.assertEqual(error_info(caught.exception)['code'],'NATIVE_ADAPTER_UNAVAILABLE')
+        self.assertTrue(result['capabilities']['dataAudit'])
+        self.assertNotEqual(PROFILES[0]['dataAudit']['manager'],PROFILES[1]['dataAudit']['manager'])
+        install.require_editor_capability(result,'dataAudit')
 
     def test_legacy_profile_keeps_offset_capabilities(self):
         with patch.object(install,'inspect_editor',return_value={'path':'editor','sha256':PROFILES[0]['sha256']}):
@@ -45,6 +45,9 @@ class EditorProfiles(unittest.TestCase):
                 result=install.validate_editor(identity['path'])
         self.assertFalse(result['nativeOffsetsVerified']);self.assertEqual(result['adapter'],'portable-editor-ui')
         self.assertFalse(result['capabilities']['terrainObjectFilters'])
+        self.assertFalse(result['capabilities']['dataAudit'])
+        with self.assertRaises(install.EditorCapabilityUnavailable) as caught:install.require_editor_capability(result,'dataAudit')
+        self.assertEqual(error_info(caught.exception)['code'],'NATIVE_ADAPTER_UNAVAILABLE')
 
     def test_changed_identity_unsigned_or_wrong_publisher_are_refused(self):
         identity={'path':'original/SC2Editor_x64.exe','sha256':'a'*64}

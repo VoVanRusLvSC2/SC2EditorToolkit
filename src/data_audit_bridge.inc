@@ -25,9 +25,9 @@ static uint32_t Format(uintptr_t method,const Ref* value,NativeText* text){
     __try{return reinterpret_cast<uint32_t(__fastcall*)(const Ref*,NativeText*)>(method)(value,text);}
     __except(EXCEPTION_EXECUTE_HANDLER){return 0xffffffff;}
 }
-static bool ReleaseText(uintptr_t base,NativeText* text){
+static bool ReleaseText(uintptr_t release,NativeText* text){
     __try{
-        if((text->capacity&3)==3)reinterpret_cast<void(__fastcall*)(void*,uint32_t)>(base+0x2062f0)(*reinterpret_cast<void**>(text->bytes),0);
+        if((text->capacity&3)==3)reinterpret_cast<void(__fastcall*)(void*,uint32_t)>(release)(*reinterpret_cast<void**>(text->bytes),0);
         return true;
     }__except(EXCEPTION_EXECUTE_HANDLER){return false;}
 }
@@ -38,13 +38,15 @@ static uint32_t Get(uintptr_t method,uintptr_t field,const Ref* object,Ref* valu
 }
 struct Catalog{uint32_t index;uintptr_t pointer;std::string name;std::vector<uintptr_t> entries;std::map<std::string,uintptr_t> valid;std::map<uint32_t,std::string> names;};
 struct Context{
+    const DataAuditProfile* profile=CurrentDataAuditProfile();
     uintptr_t base;std::vector<Catalog> catalogs;std::map<std::string,size_t> byName;
     std::string activePath,activeType;
     uint64_t fields=0,leaves=0,getterErrors=0,opaque=0,valueErrors=0;std::vector<std::string> references,resources,unknown,values;
     explicit Context():base(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))){
+        if(!profile)throw std::runtime_error("No Data audit profile for this Editor");
         const uint8_t signature[]={0x48,0x89,0x5c,0x24,0x08,0x57,0x48,0x83,0xec,0x40};
-        if(memcmp(reinterpret_cast<void*>(base+0x21c9e40),signature,sizeof(signature))||memcmp(reinterpret_cast<void*>(base+0x21c77e0),signature,sizeof(signature)))throw std::runtime_error("Original Data reflection signature mismatch");
-        auto manager=At<uintptr_t>(base+0x65108a8);
+        if(memcmp(reinterpret_cast<void*>(base+profile->lookupA),signature,sizeof(signature))||memcmp(reinterpret_cast<void*>(base+profile->lookupB),signature,sizeof(signature)))throw std::runtime_error("Original Data reflection signature mismatch");
+        auto manager=At<uintptr_t>(base+profile->manager);
         for(uint32_t i=0;i<109;i++){
             auto p=At<uintptr_t>(manager+8+i*8);if(!p)throw std::runtime_error("Missing original Data catalog");
             Catalog c{i,p,Range(p+8),{},{},{}};auto slots=At<uint32_t>(p+0x90),count=At<uint32_t>(p+0x68);
@@ -55,21 +57,26 @@ struct Context{
                 auto e=At<uintptr_t>(entries+j*8);if(!e)continue;auto index=At<uint32_t>(e+8)>>16;
                 if(index!=j||!c.names.count(index))throw std::runtime_error("Original Data entry identity mismatch");
                 c.entries.push_back(e);if(!c.valid.emplace(c.names.at(index),e).second)throw std::runtime_error("Duplicate original Data entry ID");
-            }byName[c.name]=catalogs.size();catalogs.push_back(std::move(c));
+            }
+            if(c.name.empty()||!byName.emplace(c.name,catalogs.size()).second)
+                throw std::runtime_error("Missing or repeated catalog identity");
+            catalogs.push_back(std::move(c));
         }
+        for(const auto* name:{"Unit","Abil","Behavior","Effect","Model","Actor"})
+            if(!byName.count(name))throw std::runtime_error("Data catalog set does not match the Editor profile");
     }
     void Unknown(const std::string& path,const std::string& type,const char* reason){opaque++;if(unknown.size()<100)unknown.push_back("{\"field\":"+Q(path)+",\"type\":"+Q(type)+",\"reason\":"+Q(reason)+"}");}
     void Value(uintptr_t type,const Ref& value,const std::string& path,const std::string& typeName){
         auto method=At<uintptr_t>(type+0x80);std::string text,status="serialized",reason;
-        if(method<base||method>=base+0x3700000||method==base+0x21c9200){status="unsupported";reason="No verified original leaf formatter";}
+        if(method<base+0x1000||method>=base+profile->codeEnd||method==base+profile->unsupported){status="unsupported";reason="No verified original leaf formatter";}
         else{
             NativeText output;auto code=Format(method,&value,&output);
             try{
                 if(code) {status="error";reason="Original formatter rejected the value: "+std::to_string(code);}
                 else if(output.length&2){status="error";reason="Original formatter truncated its output";}
                 else text=String(reinterpret_cast<uintptr_t>(&output));
-            }catch(...){ReleaseText(base,&output);throw;}
-            if(!ReleaseText(base,&output))throw std::runtime_error("Original formatted value allocation could not be released");
+            }catch(...){ReleaseText(base+profile->releaseText,&output);throw;}
+            if(!ReleaseText(base+profile->releaseText,&output))throw std::runtime_error("Original formatted value allocation could not be released");
         }
         if(status!="serialized")valueErrors++;
         std::string raw;
@@ -102,7 +109,7 @@ struct Context{
         for(uint32_t f=0;f<count;f++){
             auto field=At<uintptr_t>(array+f*8),type=At<uintptr_t>(field+0x28),nested=At<uintptr_t>(field+0x98),method=At<uintptr_t>(field+0xb8);
             auto name=String(field),typeName=String(type);auto category=At<int32_t>(type+0x24);auto size=At<uint32_t>(field+0x30);
-            if(method<base||method>=base+0x3700000)throw std::runtime_error("Original Data getter is outside the verified module");
+            if(method<base+0x1000||method>=base+profile->codeEnd)throw std::runtime_error("Original Data getter is outside the verified module");
             auto stem=prefix.empty()?name:prefix+'.'+name;activePath=stem;activeType=typeName;bool ended=false;
             for(uint32_t index=0;index<(size?size:65536);index++){
                 if(index>=65536)throw std::runtime_error("Original Data array bound exceeded");
@@ -118,14 +125,14 @@ struct Context{
                 if(category==9){
                     std::string catalog=typeName.size()>5&&typeName.front()=='C'&&typeName.substr(typeName.size()-4)=="Link"?typeName.substr(1,typeName.size()-5):"";
                     Link(value.pointer,path,typeName,catalog);
-                }else if(typeName=="CAbilCommand"&&At<uintptr_t>(type+0x80)==base+0xc4b160){
+                }else if(typeName=="CAbilCommand"&&At<uintptr_t>(type+0x80)==base+profile->ability){
                     Link(value.pointer,path+".Ability",typeName,"Abil");
                     if(At<uintptr_t>(value.pointer))Unknown(path,typeName,"Ability target checked; command argument semantics require separate validation");
-                }else if(typeName=="CBehaviorLinkArray"&&At<uintptr_t>(type+0x80)==base+0xc4b1a0){
+                }else if(typeName=="CBehaviorLinkArray"&&At<uintptr_t>(type+0x80)==base+profile->behaviors){
                     auto n=At<uint32_t>(value.pointer);auto links=At<uintptr_t>(value.pointer+0x10);
                     if(n>65536)throw std::runtime_error("Original behavior link array bound exceeded");
                     for(uint32_t j=0;j<n;j++)Link(links+j*8,path+'['+std::to_string(j)+']',typeName,"Behavior");
-                }else if(category==1&&At<uintptr_t>(type+0x80)==base+0xc4b180){
+                }else if(category==1&&At<uintptr_t>(type+0x80)==base+profile->resource){
                     auto record=At<uintptr_t>(value.pointer);if(record){auto pathValue=String(record);if(!pathValue.empty())resources.push_back("{\"field\":"+Q(path)+",\"type\":"+Q(typeName)+",\"path\":"+Q(pathValue)+"}");}
                 }else if(category<0||category==0)Unknown(path,typeName,"Opaque original native type; no verified reference visitor");
                 if(fields>10000000)throw std::runtime_error("Original Data field traversal bound exceeded");
