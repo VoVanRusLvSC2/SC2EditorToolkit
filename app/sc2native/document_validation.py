@@ -101,7 +101,9 @@ def validate_document(worker,request,*,roundtrip=False,terrain_edit=None):
     phases=result['phases'];saved=None
     try:
         fresh=not worker.alive()
-        worker.ensure(baseline,render_backend=request.get('render_backend'),editor_path=request.get('editor_path'))
+        startup = {'startup_module':'terrain'} if terrain_edit else {}
+        worker.ensure(baseline,render_backend=request.get('render_backend'),
+                      editor_path=request.get('editor_path'),**startup)
         result['ownedEditor']={key:worker.state[key] for key in ('pid','createTimeFiletime','desktop')}
         if fresh:phases.append(_phase(worker,directory,'00-startup','diagnostics',fresh_session=True,revision=baseline_hash))
         worker.last_result=None;worker.scene=None

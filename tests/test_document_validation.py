@@ -14,6 +14,20 @@ class WorkerStub:
     def _reset_owned_editor(self):self.state=None;self.reset=True
 
 class DocumentValidation(unittest.TestCase):
+    def test_only_terrain_operations_request_terrain_startup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            source=root/'Source.SC2Map'
+            source.write_bytes(b'original')
+            for operation in (None,'adjustCliffLevel','bakeStaticShadows','modifyHeightField'):
+                with self.subTest(operation=operation):
+                    worker=WorkerStub(root)
+                    with patch.object(worker,'ensure',side_effect=RuntimeError('stop before launch')) as ensure:
+                        validate_document(worker,{'map':str(source)},terrain_edit=operation)
+                    ensure.assert_called_once()
+                    self.assertEqual(ensure.call_args.kwargs.get('startup_module'),'terrain' if operation else None)
+                    self.assertEqual(source.read_bytes(),b'original')
+
     def test_startup_evidence_survives_worker_state_reset(self):
         from sc2native.startup_failure import NativeStartupError
         with tempfile.TemporaryDirectory() as directory:
