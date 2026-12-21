@@ -4,6 +4,7 @@ The native adapter supplies typed values and resolves catalog identities. Python
 only verifies pagination/coverage, aggregates findings and publishes artifacts.
 """
 import json
+import re
 import uuid
 import shutil
 import errno
@@ -18,6 +19,18 @@ from .revisions import snapshot as dependency_snapshot, bind_sources
 
 AUDIT_MINIMUM_FREE=12*1024**3
 AUDIT_STORAGE_RESERVE=512*1024**2
+
+
+_TOKEN = re.compile(r"##[A-Za-z_][A-Za-z_0-9]*##")
+
+
+def unknown_reference_reason(target, default_template):
+    """Describe unresolved catalog links without guessing an effective target."""
+    if not isinstance(target, str) or not target.strip():
+        return 'emptyTarget'
+    if _TOKEN.search(target):
+        return 'templateToken' if default_template else 'objectToken'
+    return 'other'
 
 
 def check_storage(directory,required=AUDIT_MINIMUM_FREE):
@@ -132,6 +145,7 @@ def audit_data(worker,request):
     if document_hash!=source_hash:raise RuntimeError('Private Data document revision does not match source')
     directory=worker.work/'data-audits'/uuid.uuid4().hex;directory.mkdir(parents=True)
     counts=Counter({key:0 for key in ('objects','fieldsVisited','leafValuesVisited','getterErrors','unclassifiedValues','valueSerializationErrors','recordedFieldValues','serializedFieldValues','references','references_present','references_missing','references_unknown','resourceOccurrences','resourceOccurrencesUnclassified','resources_present','resources_missing','uniqueResources','findings','diagnosticPhasesNotConfirmedClear','nativeDiagnosticErrors')});catalogs=[];sources=None;resources={};sample_groups={};catalog_names=set();native_calls=0;field_recording=True
+    unknown_reasons = Counter(dict.fromkeys(('templateToken', 'objectToken', 'emptyTarget', 'other'), 0))
     phase_diagnostics=[];value_encoding=None
     if load_diagnostics is not None:phase_diagnostics.append({'phase':'document-load',**load_diagnostics})
     records_path=directory/'objects.jsonl';findings_path=directory/'findings.jsonl'
@@ -179,7 +193,13 @@ def audit_data(worker,request):
                         status=ref.get('status')
                         if status not in ('present','missing','unknown'):raise RuntimeError('Unknown original reference resolution state')
                         counts['references']+=1;counts['references_'+status]+=1
-                        if status!='present':finding(findings,{'kind':'catalog-reference',**ref,**identity,'targetCatalog':ref['catalog']})
+                        if status != 'present':
+                            row = {'kind':'catalog-reference', **ref, **identity, 'targetCatalog':ref['catalog']}
+                            if status == 'unknown':
+                                reason = unknown_reference_reason(ref.get('target'), identity['defaultTemplate'])
+                                unknown_reasons[reason] += 1
+                                row['unresolvedReason'] = reason
+                            finding(findings, row)
                     for resource in obj['resources']:
                         counts['resourceOccurrences']+=1;key,reason=resource_key(resource.get('path'))
                         if key is None:
@@ -247,6 +267,7 @@ def audit_data(worker,request):
             'projectRevision':dependency_manifest['revision'],'dependencyManifest':dependency_manifest,
             'scope':'All effective catalog entries in the opened map/mod and loaded dependencies; overridden historical definitions are not separate effective objects',
             'variant':0,'catalogTraversalComplete':True,'catalogs':catalogs,'dataSources':sources,'counts':dict(counts),
+            'unknownReferenceReasons':dict(unknown_reasons),
             'referenceAndFileValidationComplete':coverage,'nativeCalls':native_calls,'diagnostics':diagnostics,'diagnosticPhases':phase_diagnostics,
             'editorInfo':worker.state.get('editorInfo'),'loadedDataSourcesStable':True,'dependencyFileRevisionsVerified':False,
             'allObservedTypedTargetsPresent':all_targets_present,

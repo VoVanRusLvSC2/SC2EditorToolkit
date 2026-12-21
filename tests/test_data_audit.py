@@ -101,6 +101,10 @@ class AuditWorkerFixture:
                           resources=[{'field':'Good','type':'CModelPath','path':'Assets/Marine.m3'},
                                      {'field':'Bad','type':'CModelPath','path':'Assets/Missing.m3'},
                                      {'field':'Token','type':'CModelPath','path':'Assets/##id##.m3'}])]
+            if obj and getattr(self, 'tokens', False):
+                obj[0]['references'].extend(dict(field='Target',type='CUnitLink',catalog='Unit',
+                                                target=value,status='unknown')
+                                            for value in ('##unitLink##', '##attack##Launch', '', '##unfinished'))
             value=dict(schemaVersion=1,traversalComplete=True,variant=0,catalogIndex=index,catalog=f'Catalog{index}',
                        dataSources=['All Data','Core.SC2Mod','Map.SC2Map'],totalEntries=len(obj),offset=0,nextOffset=None,objects=obj)
             if getattr(self,'field_values',False):
@@ -123,6 +127,23 @@ class DataAuditAggregationTests(unittest.TestCase):
     def setUp(self):
         mocked=patch('sc2native.data_audit.check_storage');mocked.start();self.addCleanup(mocked.stop)
     def diagnostics(self):return {'newErrors':[],'newWarnings':[],'newErrorsClear':None}
+
+    def test_unknown_links_remain_incomplete_and_have_exhaustive_reasons(self):
+        from sc2native.data_audit import unknown_reference_reason
+        self.assertEqual(unknown_reference_reason('##unit##_##id##', True), 'templateToken')
+        with tempfile.TemporaryDirectory() as temporary:
+            worker=AuditWorkerFixture(Path(temporary))
+            worker.tokens=True
+            with patch('sc2native.data_audit.operation_diagnostics',return_value=self.diagnostics()):
+                report=audit_data(worker,{'limit':1})
+            self.assertEqual(report['unknownReferenceReasons'],
+                             dict(templateToken=0,objectToken=2,emptyTarget=1,other=1))
+            self.assertEqual(report['counts']['references_unknown'],4)
+            self.assertFalse(report['referenceAndFileValidationComplete'])
+            self.assertIsNone(report['validationPassed'])
+            rows=map(json.loads,Path(report['findingsArtifact']['path']).read_text().splitlines())
+            self.assertEqual([x['unresolvedReason'] for x in rows if x.get('status')=='unknown'],
+                             ['objectToken','objectToken','emptyTarget','other'])
 
     def test_native_value_failure_is_recorded_indexed_and_visible_in_summary(self):
         with tempfile.TemporaryDirectory() as temporary:
