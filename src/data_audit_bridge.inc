@@ -169,12 +169,17 @@ static void Page(Block* b,HWND data){
 }
 static std::wstring Wide(const std::string& s){if(s.empty())return {};int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),int(s.size()),nullptr,0);if(!n)throw std::runtime_error("Native resource path is not UTF-8");std::wstring out(n,0);MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),int(s.size()),out.data(),n);return out;}
 static std::wstring Fold(std::wstring s){if(!s.empty())CharLowerBuffW(s.data(),DWORD(s.size()));return s;}
+// Opening the merged browser can take minutes on a cold Editor. Give the
+// subsequent tree walk its own bounded interval regardless of startup time.
+static constexpr ULONGLONG browserOpenTimeoutMs=600000, browserWalkTimeoutMs=300000;
 struct BrowserTask{Block* b;ULONGLONG start;bool done=false;std::vector<std::string> paths;std::string result,error;};
 static thread_local BrowserTask* browserTask;
 static void CALLBACK BrowserTimer(HWND,UINT,UINT_PTR,DWORD){
     auto task=browserTask;if(!task||task->done)return;
     HWND browser=nullptr;for(auto root:Roots())if(IsWindowVisible(root)&&Text(root)==L"Archive Browser"){if(browser){task->done=true;task->error="Ambiguous original Archive Browser";return;}browser=root;}
     if(!browser)return;task->done=true;
+    const auto walkStart=GetTickCount64();
+    Log(task->b,L"Resource browser ready after %llu ms\n",walkStart-task->start);
     try{
         auto preview=FindCommand(browser,{L"View"},{L"Show Preview"});
         if(!preview)throw std::runtime_error("Original file preview toggle unavailable");
@@ -195,7 +200,7 @@ static void CALLBACK BrowserTimer(HWND,UINT,UINT_PTR,DWORD){
             auto node=reinterpret_cast<HTREEITEM>(SendMessageW(tree,TVM_GETNEXTITEM,parent?TVGN_CHILD:TVGN_ROOT,reinterpret_cast<LPARAM>(parent)));
             if(parent&&!node){SendMessageW(tree,TVM_EXPAND,TVE_EXPAND,reinterpret_cast<LPARAM>(parent));node=reinterpret_cast<HTREEITEM>(SendMessageW(tree,TVM_GETNEXTITEM,TVGN_CHILD,reinterpret_cast<LPARAM>(parent)));}
             while(node){
-                if(++nodes>1000000||GetTickCount64()-task->start>300000)throw std::runtime_error("Original virtual file traversal bound exceeded");
+                if(++nodes>1000000||GetTickCount64()-walkStart>browserWalkTimeoutMs)throw std::runtime_error("Original virtual file traversal bound exceeded");
                 auto name=DataTreeText(tree,node);if(name.empty()||name.size()>=4095||name.find_first_of(L"\\/")!=name.npos)throw std::runtime_error("Unsupported original virtual file tree node");
                 if(!list.emplace(Fold(name),node).second)throw std::runtime_error("Ambiguous original virtual file name");
                 node=reinterpret_cast<HTREEITEM>(SendMessageW(tree,TVM_GETNEXTITEM,TVGN_NEXT,reinterpret_cast<LPARAM>(node)));
@@ -210,6 +215,7 @@ static void CALLBACK BrowserTimer(HWND,UINT,UINT_PTR,DWORD){
                 if(++depth>64)throw std::runtime_error("Original resource path depth exceeded");
                 auto end=path.find(L'\\',start);auto name=path.substr(start,end==path.npos?path.npos:end-start);
                 if(name.empty()||name==L"."||name==L".."||name.find(L':')!=name.npos)throw std::runtime_error("Noncanonical native resource path");
+                if(GetTickCount64()-walkStart>browserWalkTimeoutMs)throw std::runtime_error("Original virtual file traversal bound exceeded");
                 auto& siblings=enumerate(parent);auto found=siblings.find(Fold(name));
                 if(found==siblings.end()){present=false;break;}parent=found->second;
                 if(end==path.npos)break;start=end+1;
@@ -244,7 +250,7 @@ static void Files(Block* b,HWND data){
             browserTask=&task;auto timer=SetTimer(nullptr,0,250,BrowserTimer);if(!timer){browserTask=nullptr;throw std::runtime_error("Cannot observe original Archive Browser");}
             SendMessageW(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>(L"browse"));
             SendMessageW(GetParent(enter),WM_COMMAND,MAKEWPARAM(14,BN_CLICKED),reinterpret_cast<LPARAM>(enter));
-            while(!task.done&&GetTickCount64()-task.start<300000)DataPump(100);
+            while(!task.done&&GetTickCount64()-task.start<browserOpenTimeoutMs)DataPump(100);
             KillTimer(nullptr,timer);browserTask=nullptr;
             if(!task.done)throw std::runtime_error("Original Archive Browser did not become ready");
             if(!task.error.empty())throw std::runtime_error(task.error);

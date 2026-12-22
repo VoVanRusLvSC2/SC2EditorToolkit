@@ -162,6 +162,12 @@ audit publication. Cancellation/deadlines remain active between batches.
 The original private Archive Browser tree is temporarily redraw-suppressed during
 traversal and restored on every exit; no system animation preference is changed.
 
+The native resource check allows up to ten minutes to observe the merged
+Archive Browser and measures the five-minute tree traversal from browser readiness.
+The operation log records the observed opening latency. For an isolated repeat
+check, run `python tests/live_audit_browser.py --help` and supply a saved map,
+a QA directory and one known present and one known absent resource path.
+
 ### 98745 private-map acceptance
 
 The exact 5.0.17.98745 profile was exercised on an isolated copy with 109
